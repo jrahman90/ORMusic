@@ -5,6 +5,7 @@ functions = "netlify/functions"
 
 [build.environment]
 NODE_VERSION = "22"
+REACT_APP_CONTACT_RECAPTCHA_SITE_KEY = "6LfSWkouAAAAAAovpgxdNJGt0sC5XXo8Z5SrcDK3"
 
 [functions]
 included_files = [".seo/**", "src/seo-pages.json"]

@@ -22,6 +22,9 @@ import {
 } from "react-bootstrap";
 import { Link } from "react-router-dom";
 import "./Css/contactForm.css";
+import ContactCaptcha from "./ContactCaptcha";
+
+const captchaSiteKey = process.env.REACT_APP_CONTACT_RECAPTCHA_SITE_KEY || "";
 
 const initialToast = {
   show: false,
@@ -33,6 +36,9 @@ const initialToast = {
 export default function ContactUs() {
   const [toast, setToast] = useState(initialToast);
   const [isSending, setIsSending] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaAttempt, setCaptchaAttempt] = useState(0);
+  const sending = useRef(false);
   const form = useRef();
 
   useEffect(() => {
@@ -48,38 +54,46 @@ export default function ContactUs() {
     setToast({ show: true, title, message, variant });
   };
 
-  const sendEmail = (event) => {
+  const sendEmail = async (event) => {
     event.preventDefault();
-    if (isSending) return;
+    if (sending.current) return;
+    if (form.current.elements.contact_website.value) return;
+    if (!captchaSiteKey || !captchaToken) {
+      showToast({
+        title: "Verification required",
+        message: "Please complete the human verification before sending.",
+        variant: "danger",
+      });
+      return;
+    }
 
+    sending.current = true;
     setIsSending(true);
-    emailjs
-      .sendForm(
+    try {
+      await emailjs.sendForm(
         "service_pimfhg7",
         "template_98bu8bi",
         form.current,
         "sV1cKQAbOd4PLkl38"
-      )
-      .then(
-        () => {
-          showToast({
-            title: "Message sent",
-            message: "Thanks for reaching out. We will get back to you soon.",
-          });
-          form.current.reset();
-        },
-        (error) => {
-          console.error("Contact form failed:", error);
-          showToast({
-            title: "Message not sent",
-            message: "Please try again, or start from Services for event inquiries.",
-            variant: "danger",
-          });
-        }
-      )
-      .finally(() => {
-        setIsSending(false);
+      );
+      showToast({
+        title: "Message sent",
+        message: "Thanks for reaching out. We will get back to you soon.",
       });
+      form.current.reset();
+    } catch (error) {
+      console.error("Contact form failed:", error);
+      showToast({
+        title: "Message not sent",
+        message: "Please try again, or start from Services for event inquiries.",
+        variant: "danger",
+      });
+    } finally {
+      sending.current = false;
+      setIsSending(false);
+      setCaptchaToken("");
+      setCaptchaAttempt((attempt) => attempt + 1);
+    }
   };
 
   return (
@@ -168,6 +182,10 @@ export default function ContactUs() {
               </div>
 
               <Form ref={form} onSubmit={sendEmail} className="contact-form">
+                <div className="contact-spam-trap" aria-hidden="true">
+                  <label htmlFor="contactWebsite">Leave this field empty</label>
+                  <input id="contactWebsite" name="contact_website" type="text" tabIndex={-1} autoComplete="off" />
+                </div>
                 <fieldset disabled={isSending}>
                   <Row className="g-3">
                     <Col md={6}>
@@ -177,6 +195,7 @@ export default function ContactUs() {
                           type="text"
                           name="user_name"
                           placeholder="Your name"
+                          maxLength={120}
                           required
                         />
                       </Form.Group>
@@ -188,6 +207,7 @@ export default function ContactUs() {
                           type="email"
                           name="user_email"
                           placeholder="you@example.com"
+                          maxLength={254}
                           required
                         />
                       </Form.Group>
@@ -199,6 +219,7 @@ export default function ContactUs() {
                           type="tel"
                           name="user_phone"
                           placeholder="(347) 533-3375"
+                          maxLength={40}
                         />
                       </Form.Group>
                     </Col>
@@ -222,6 +243,7 @@ export default function ContactUs() {
                           name="message"
                           placeholder="How can we help?"
                           rows={6}
+                          maxLength={5000}
                           required
                         />
                       </Form.Group>
@@ -229,12 +251,18 @@ export default function ContactUs() {
                   </Row>
                 </fieldset>
 
+                <ContactCaptcha
+                  key={captchaAttempt}
+                  siteKey={captchaSiteKey}
+                  onVerify={setCaptchaToken}
+                />
+
                 <div className="contact-form-footer">
                   <div>
                     <CheckCircle2 size={18} />
                     <span>Event requests belong in Services and Cart.</span>
                   </div>
-                  <Button type="submit" disabled={isSending}>
+                  <Button type="submit" disabled={isSending || !captchaSiteKey || !captchaToken}>
                     {isSending ? (
                       <>
                         <Spinner
